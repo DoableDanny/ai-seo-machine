@@ -1,0 +1,27 @@
+# Keeps @main safe for the blogs that consume it: engine must typecheck and
+# the template must build before anything lands on main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Typecheck engine
+        working-directory: engine
+        run: |
+          npm ci
+          npm run typecheck
+      - name: Build template blog
+        working-directory: template
+        run: |
+          npm ci
+          npm run build

@@ -1,0 +1,26 @@
+# SEO Blog (powered by AI SEO Machine)
+
+A Next.js markdown blog that writes itself: the [AI SEO Machine](https://github.com/DoableDanny/ai-seo-machine) engine runs daily via GitHub Actions, researches keywords from Google Suggest, writes an article with Claude, and opens a PR for review.
+
+## Setup (once per blog)
+
+1. Edit `seo.config.json` — app name/description/URL, blog title, author, and **seed topics** (the niches to mine keywords from).
+2. Add the `ANTHROPIC_API_KEY` repository secret: Settings → Secrets and variables → Actions.
+3. Import this repo into [Vercel](https://vercel.com/new) and point your domain at it.
+4. Optional: trigger the first article now via Actions → "Daily SEO article" → Run workflow.
+
+## How it works
+
+- `.github/workflows/daily-article.yml` runs daily at 06:00 UTC and calls the shared engine workflow from `DoableDanny/ai-seo-machine` — engine improvements apply here automatically, nothing to update.
+- The engine writes `_posts/<slug>.md` + updates `data/keywords.json`, then opens a PR. Vercel builds a preview per PR; merge to publish.
+
+## Customizing the site
+
+Everything under `src/` is yours — redesign freely. The only contract with the engine: posts are markdown files in `_posts/` with `title`, `excerpt`, `coverImage`, `date`, `author`, `ogImage` frontmatter, and `seo.config.json` + `data/keywords.json` stay at the repo root.
+
+## Local development
+
+```bash
+npm install
+npm run dev
+```

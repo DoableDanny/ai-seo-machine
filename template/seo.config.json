@@ -1,0 +1,23 @@
+{
+  "app": {
+    "name": "My App",
+    "description": "A one-sentence description of the app this blog markets — what it does and who it's for.",
+    "url": "https://example.com"
+  },
+  "site": {
+    "title": "My App Blog",
+    "tagline": "Tips, guides and ideas from the makers of My App.",
+    "url": "https://blog.example.com"
+  },
+  "author": {
+    "name": "Danny Adams",
+    "picture": "/assets/blog/authors/default.jpeg"
+  },
+  "seo": {
+    "seedTopics": ["replace with", "your niche topics"],
+    "tone": "Friendly, practical and direct. Write like an experienced maker sharing genuinely useful advice, not like a content farm.",
+    "language": "en",
+    "postsDir": "_posts",
+    "defaultCoverImage": "/assets/blog/default/cover.jpg"
+  }
+}

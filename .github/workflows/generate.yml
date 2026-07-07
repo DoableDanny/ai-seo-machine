@@ -1,0 +1,75 @@
+# Reusable workflow: generate today's SEO article for the calling blog repo.
+#
+# Call from a blog repo:
+#   jobs:
+#     article:
+#       uses: DoableDanny/ai-seo-machine/.github/workflows/generate.yml@main
+#       secrets:
+#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+#
+# The caller must grant: permissions: { contents: write, pull-requests: write }
+
+name: Generate SEO article
+
+on:
+  workflow_call:
+    inputs:
+      site_dir:
+        description: "Directory of the Next.js site within the caller repo (where seo.config.json lives)"
+        required: false
+        type: string
+        default: "."
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout blog repo
+        uses: actions/checkout@v4
+
+      - name: Checkout AI SEO Machine engine
+        uses: actions/checkout@v4
+        with:
+          repository: DoableDanny/ai-seo-machine
+          path: .machine
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install engine dependencies
+        working-directory: .machine/engine
+        run: npm ci
+
+      - name: Generate article
+        id: generate
+        working-directory: .machine/engine
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: npx tsx src/index.ts --site-dir "${{ github.workspace }}/${{ inputs.site_dir }}"
+
+      - name: Create branch, commit and open PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLUG: ${{ steps.generate.outputs.slug }}
+          TITLE: ${{ steps.generate.outputs.title }}
+          PR_BODY_PATH: ${{ steps.generate.outputs.pr_body_path }}
+          SITE_DIR: ${{ inputs.site_dir }}
+        run: |
+          set -euo pipefail
+          BRANCH="article/$(date +%F)-${SLUG}"
+          git config user.name "ai-seo-machine[bot]"
+          git config user.email "ai-seo-machine@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add "$SITE_DIR"
+          git commit -m "Add article: ${TITLE}"
+          git push -u origin "$BRANCH"
+          gh pr create \
+            --title "New article: ${TITLE}" \
+            --body-file "$PR_BODY_PATH" \
+            --base "${{ github.event.repository.default_branch }}" \
+            --head "$BRANCH"

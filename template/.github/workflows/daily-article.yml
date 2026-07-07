@@ -1,0 +1,18 @@
+# Daily SEO article — calls the shared AI SEO Machine engine.
+# Requires the ANTHROPIC_API_KEY repository secret (Settings → Secrets → Actions).
+name: Daily SEO article
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  article:
+    uses: DoableDanny/ai-seo-machine/.github/workflows/generate.yml@main
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

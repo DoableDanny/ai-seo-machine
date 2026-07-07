@@ -1,0 +1,156 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import matter from "gray-matter";
+import { loadConfig } from "./config.js";
+import { expandSeeds, rankKeywords, writeArticle, type Ranking } from "./claude.js";
+import { fetchSuggestions } from "./suggest.js";
+import { addCandidates, loadStore, markUsed, saveStore } from "./store.js";
+
+function parseArgs(): { siteDir: string } {
+  const args = process.argv.slice(2);
+  const i = args.indexOf("--site-dir");
+  const siteDir = i !== -1 && args[i + 1] ? args[i + 1] : ".";
+  return { siteDir: path.resolve(siteDir) };
+}
+
+function slugify(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[''"]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+function getExistingTitles(postsDir: string): string[] {
+  if (!fs.existsSync(postsDir)) return [];
+  return fs
+    .readdirSync(postsDir)
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => {
+      try {
+        const { data } = matter(fs.readFileSync(path.join(postsDir, f), "utf8"));
+        return typeof data.title === "string" ? data.title : null;
+      } catch {
+        return null;
+      }
+    })
+    .filter((t): t is string => t !== null);
+}
+
+// JSON.stringify produces valid double-quoted YAML scalars.
+function buildFrontmatter(
+  ranking: Ranking,
+  config: ReturnType<typeof loadConfig>,
+  date: string,
+): string {
+  return [
+    "---",
+    `title: ${JSON.stringify(ranking.proposedTitle)}`,
+    `excerpt: ${JSON.stringify(ranking.metaDescription)}`,
+    `coverImage: ${JSON.stringify(config.seo.defaultCoverImage)}`,
+    `date: ${JSON.stringify(date)}`,
+    "author:",
+    `  name: ${JSON.stringify(config.author.name)}`,
+    `  picture: ${JSON.stringify(config.author.picture)}`,
+    "ogImage:",
+    `  url: ${JSON.stringify(config.seo.defaultCoverImage)}`,
+    "---",
+  ].join("\n");
+}
+
+function writeWorkflowOutputs(outputs: Record<string, string>): void {
+  const githubOutput = process.env.GITHUB_OUTPUT;
+  if (!githubOutput) return;
+  const lines = Object.entries(outputs)
+    .map(([key, value]) => `${key}=${value.replace(/\r?\n/g, " ")}`)
+    .join("\n");
+  fs.appendFileSync(githubOutput, lines + "\n");
+}
+
+async function main() {
+  const { siteDir } = parseArgs();
+  console.log(`AI SEO Machine — generating article for site: ${siteDir}`);
+
+  const config = loadConfig(siteDir);
+  const store = loadStore(siteDir);
+  const postsDir = path.join(siteDir, config.seo.postsDir);
+  const existingTitles = getExistingTitles(postsDir);
+
+  // 1. Expand seed topics into autocomplete-friendly queries
+  const seeds = await expandSeeds(config);
+  console.log(`Seeds (${seeds.length}): ${seeds.join(", ")}`);
+
+  // 2. Harvest real searches from Google autocomplete
+  let harvested = 0;
+  for (const seed of seeds) {
+    try {
+      const suggestions = await fetchSuggestions(seed, config.seo.language);
+      harvested += addCandidates(store, suggestions, seed);
+      // be polite to the unofficial endpoint
+      await new Promise((r) => setTimeout(r, 300));
+    } catch (err) {
+      console.warn(`Suggest failed for "${seed}": ${(err as Error).message}`);
+    }
+  }
+  saveStore(siteDir, store);
+  const candidates = store.keywords
+    .filter((k) => k.status === "candidate")
+    .map((k) => k.keyword);
+  console.log(`Harvested ${harvested} new keywords; ${candidates.length} candidates total`);
+  if (candidates.length === 0) {
+    throw new Error("No candidate keywords available — check seed topics and Suggest access");
+  }
+
+  // 3. Rank and pick today's keyword
+  const ranking = await rankKeywords(config, candidates, existingTitles);
+  console.log(`Primary keyword: ${ranking.primaryKeyword}`);
+  console.log(`Title: ${ranking.proposedTitle}`);
+
+  // 4. Write the article
+  const body = await writeArticle(config, ranking, existingTitles);
+
+  // 5. Write the post file
+  let slug = slugify(ranking.proposedTitle);
+  if (fs.existsSync(path.join(postsDir, `${slug}.md`))) {
+    slug = `${slug}-${new Date().toISOString().slice(0, 10)}`;
+  }
+  const date = new Date().toISOString();
+  const postPath = path.join(postsDir, `${slug}.md`);
+  fs.mkdirSync(postsDir, { recursive: true });
+  fs.writeFileSync(postPath, `${buildFrontmatter(ranking, config, date)}\n\n${body}\n`);
+  console.log(`Wrote ${postPath} (${body.length} chars)`);
+
+  // 6. Mark the keyword used
+  markUsed(store, ranking.primaryKeyword, slug);
+  saveStore(siteDir, store);
+
+  // 7. Outputs for the GitHub Actions workflow
+  const prBodyPath = path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "seo-machine-pr-body.md");
+  fs.writeFileSync(
+    prBodyPath,
+    [
+      `## New article: ${ranking.proposedTitle}`,
+      "",
+      `**Primary keyword:** ${ranking.primaryKeyword}`,
+      `**Secondary keywords:** ${ranking.secondaryKeywords.join(", ")}`,
+      "",
+      `**Why this keyword:** ${ranking.rationale}`,
+      "",
+      "---",
+      "Generated by [AI SEO Machine](https://github.com/DoableDanny/ai-seo-machine). Review the Vercel preview, then merge to publish.",
+    ].join("\n"),
+  );
+  writeWorkflowOutputs({
+    slug,
+    title: ranking.proposedTitle,
+    primary_keyword: ranking.primaryKeyword,
+    pr_body_path: prBodyPath,
+  });
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
