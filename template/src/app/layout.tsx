@@ -1,4 +1,5 @@
 import Footer from "@/app/_components/footer";
+import { Analytics } from "@/app/_components/analytics";
 import { seoConfig } from "@/lib/seo-config";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
@@ -64,6 +65,7 @@ export default function RootLayout({
         <ThemeSwitcher />
         <div className="min-h-screen">{children}</div>
         <Footer />
+        <Analytics />
       </body>
     </html>
   );
