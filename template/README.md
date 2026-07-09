@@ -18,6 +18,19 @@ A Next.js markdown blog that writes itself: the [AI SEO Machine](https://github.
 
 Everything under `src/` is yours — redesign freely. The only contract with the engine: posts are markdown files in `_posts/` with `title`, `excerpt`, `coverImage`, `date`, `author`, `ogImage` frontmatter, and `seo.config.json` + `data/keywords.json` stay at the repo root.
 
+## Analytics
+
+Google Analytics 4 is built in but **off by default**. Set the `NEXT_PUBLIC_GA_ID` environment variable (in Vercel: Project Settings → Environment Variables) to your `G-XXXXXXXXXX` measurement ID to enable it. A consent banner with Google Consent Mode v2 is shown by default — nothing is tracked until the visitor accepts; set `NEXT_PUBLIC_ANALYTICS_REQUIRE_CONSENT=false` to skip the banner and track everyone. See `.env.example`. To fire custom events from client components, use `trackEvent(name, params)` from `src/lib/analytics.ts`.
+
+### Getting your measurement ID (Google dashboard)
+
+1. Go to [analytics.google.com](https://analytics.google.com) → **Admin** (gear, bottom left) → **Create → Property**. Name it after this blog.
+2. Under the new property: **Data streams → Add stream → Web**. Enter the blog's URL.
+3. Copy the **Measurement ID** (`G-XXXXXXXXXX`) shown on the stream page.
+4. In Vercel: Project Settings → Environment Variables → add `NEXT_PUBLIC_GA_ID` with that value → **Redeploy**.
+
+Visits appear in GA under Reports → Realtime within a minute or two (visitors must click Accept on the banner unless you disabled it).
+
 ## Local development
 
 ```bash
