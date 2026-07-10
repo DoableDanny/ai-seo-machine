@@ -1,5 +1,5 @@
 # Keeps @main safe for the blogs that consume it: engine must typecheck and
-# the template must build before anything lands on main.
+# both templates must build before anything lands on main.
 name: CI
 
 on:
@@ -20,8 +20,13 @@ jobs:
         run: |
           npm ci
           npm run typecheck
-      - name: Build template blog
+      - name: Build Next.js template blog
         working-directory: template
+        run: |
+          npm ci
+          npm run build
+      - name: Build Astro template blog
+        working-directory: template-astro
         run: |
           npm ci
           npm run build

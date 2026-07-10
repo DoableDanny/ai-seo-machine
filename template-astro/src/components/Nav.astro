@@ -1,0 +1,55 @@
+---
+import { seoConfig } from "../lib/seo-config";
+
+const { site, app } = seoConfig;
+---
+
+<header class="nav-bar">
+  <nav class="wrap nav-inner" aria-label="Main">
+    <a href="/" class="brand">{site.title}</a>
+    <a class="app-link" href={app.url}>{app.name} →</a>
+  </nav>
+</header>
+
+<style>
+  .nav-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: color-mix(in srgb, var(--paper) 88%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.9rem;
+  }
+
+  .brand {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.2rem;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+    color: var(--ink);
+  }
+
+  .app-link {
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-decoration: none;
+    color: var(--ink-soft);
+    padding: 0.4em 0.9em;
+    border-radius: var(--radius-pill);
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .app-link:hover {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+</style>

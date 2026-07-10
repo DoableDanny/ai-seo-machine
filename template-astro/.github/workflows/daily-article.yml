@@ -1,0 +1,23 @@
+# Daily SEO article — calls the shared AI SEO Machine engine.
+# Requires the ANTHROPIC_API_KEY repository secret (Settings → Secrets → Actions).
+#
+# This is the whole integration: the engine reads seo.config.json, writes a new
+# article into _posts/ and updates data/keywords.json, then opens a PR.
+# To pause the machine without touching this file, set "enabled": false in
+# seo.config.json.
+name: Daily SEO article
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  article:
+    uses: DoableDanny/ai-seo-machine/.github/workflows/generate.yml@main
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

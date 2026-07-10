@@ -2,6 +2,7 @@ import fs from "fs";
 import { join } from "path";
 
 export type SeoConfig = {
+  enabled?: boolean;
   app: {
     name: string;
     description: string;
