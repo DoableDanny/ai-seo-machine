@@ -74,6 +74,18 @@ async function main() {
   console.log(`AI SEO Machine — generating article for site: ${siteDir}`);
 
   const config = loadConfig(siteDir);
+
+  // Master off-switch: a blog can pause the machine via seo.config.json without
+  // deleting its workflow. We signal "skipped" so the caller workflow can skip
+  // the commit/PR step cleanly instead of failing on an empty commit.
+  if (!config.enabled) {
+    console.log(
+      'SEO machine is disabled for this site (seo.config.json → "enabled": false). Skipping.',
+    );
+    writeWorkflowOutputs({ skipped: "true" });
+    return;
+  }
+
   const store = loadStore(siteDir);
   const postsDir = path.join(siteDir, config.seo.postsDir);
   const existingTitles = getExistingTitles(postsDir);
@@ -143,6 +155,7 @@ async function main() {
     ].join("\n"),
   );
   writeWorkflowOutputs({
+    skipped: "false",
     slug,
     title: ranking.proposedTitle,
     primary_keyword: ranking.primaryKeyword,

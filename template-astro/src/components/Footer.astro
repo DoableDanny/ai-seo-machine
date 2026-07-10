@@ -1,0 +1,80 @@
+---
+import { seoConfig } from "../lib/seo-config";
+
+const { site, app } = seoConfig;
+const year = new Date().getFullYear();
+---
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <div>
+      <p class="footer-name">{site.title}</p>
+      <p class="footer-tag">{site.tagline}</p>
+    </div>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="/">All articles</a>
+      <a href={app.url}>{app.name}</a>
+    </nav>
+  </div>
+  <div class="wrap footer-legal">
+    <p>&copy; {year} {app.name}. All rights reserved.</p>
+  </div>
+</footer>
+
+<style>
+  .footer {
+    background: var(--paper-raised);
+    border-top: 1px solid var(--line);
+    margin-top: clamp(4rem, 10vw, 7rem);
+    padding-block: clamp(2.5rem, 6vw, 4rem) 1.5rem;
+  }
+
+  .footer-inner {
+    display: flex;
+    justify-content: space-between;
+    gap: 2rem;
+    flex-wrap: wrap;
+  }
+
+  .footer-name {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.15rem;
+    margin: 0 0 0.15rem;
+  }
+
+  .footer-tag {
+    color: var(--ink-soft);
+    margin: 0;
+    max-width: 42ch;
+  }
+
+  .footer-links {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .footer-links a {
+    text-decoration: none;
+    color: var(--ink-soft);
+    font-weight: 500;
+  }
+
+  .footer-links a:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+
+  .footer-legal {
+    margin-top: 2rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+  }
+
+  .footer-legal p {
+    margin: 0;
+  }
+</style>

@@ -1,0 +1,142 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { seoConfig } from "../lib/seo-config";
+
+const posts = (await getCollection("blog", ({ data }) => !data.preview)).sort(
+  (a, b) => b.data.date.getTime() - a.data.date.getTime(),
+);
+
+const dateFmt = new Intl.DateTimeFormat("en", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
+---
+
+<BaseLayout title={seoConfig.site.title} description={seoConfig.site.tagline}>
+  <section class="wrap intro">
+    <span class="eyebrow">Blog</span>
+    <h1>{seoConfig.site.title}</h1>
+    <p class="tagline">{seoConfig.site.tagline}</p>
+  </section>
+
+  <section class="wrap">
+    {
+      posts.length === 0 ? (
+        <p class="empty">No articles yet — check back soon.</p>
+      ) : (
+        <ul class="grid">
+          {posts.map((post) => (
+            <li>
+              <a class="card" href={`/posts/${post.id}`}>
+                <div
+                  class="card-cover"
+                  style={`background-image:url(${post.data.coverImage})`}
+                  role="img"
+                  aria-label={post.data.title}
+                />
+                <div class="card-body">
+                  <time datetime={post.data.date.toISOString()}>
+                    {dateFmt.format(post.data.date)}
+                  </time>
+                  <h2>{post.data.title}</h2>
+                  <p>{post.data.excerpt}</p>
+                  <span class="more">Read article →</span>
+                </div>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </section>
+</BaseLayout>
+
+<style>
+  .intro {
+    padding-block: clamp(2.5rem, 6vw, 4rem) 1rem;
+    max-width: 40ch;
+  }
+
+  .tagline {
+    color: var(--ink-soft);
+    font-size: 1.15rem;
+  }
+
+  .empty {
+    color: var(--ink-soft);
+    padding-block: 3rem;
+  }
+
+  .grid {
+    list-style: none;
+    margin: 2rem 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1.5rem;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    text-decoration: none;
+    color: inherit;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow);
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  }
+
+  .card-cover {
+    aspect-ratio: 16 / 9;
+    background-size: cover;
+    background-position: center;
+    background-color: var(--paper-raised);
+  }
+
+  .card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    padding: 1.4rem;
+  }
+
+  .card-body time {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-soft);
+  }
+
+  .card-body h2 {
+    font-size: 1.25rem;
+    margin: 0.4rem 0 0.5rem;
+  }
+
+  .card-body p {
+    color: var(--ink-soft);
+    font-size: 0.95rem;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .more {
+    margin-top: auto;
+    padding-top: 1rem;
+    font-weight: 700;
+    color: var(--accent);
+  }
+</style>

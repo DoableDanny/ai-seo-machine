@@ -3,6 +3,9 @@ import path from "node:path";
 import { z } from "zod";
 
 export const SeoConfigSchema = z.object({
+  // Master on/off switch for a blog. Set to false in seo.config.json to pause
+  // the daily article run without touching the workflow. Defaults to enabled.
+  enabled: z.boolean().default(true),
   app: z.object({
     name: z.string(),
     description: z.string(),

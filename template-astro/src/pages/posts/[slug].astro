@@ -1,0 +1,177 @@
+---
+import { getCollection, render } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+export async function getStaticPaths() {
+  const posts = await getCollection("blog");
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+const { title, excerpt, coverImage, date, author, ogImage } = post.data;
+
+const dateFmt = new Intl.DateTimeFormat("en", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
+---
+
+<BaseLayout
+  title={title}
+  description={excerpt}
+  image={ogImage?.url ?? coverImage}
+  type="article"
+>
+  <article class="wrap post">
+    <a class="back" href="/">← All articles</a>
+
+    <h1>{title}</h1>
+
+    <div class="byline">
+      {author?.picture && <img src={author.picture} alt={author.name} width="40" height="40" />}
+      <div>
+        <p class="author">{author?.name}</p>
+        <time datetime={date.toISOString()}>{dateFmt.format(date)}</time>
+      </div>
+    </div>
+
+    {
+      coverImage && (
+        <div
+          class="cover"
+          style={`background-image:url(${coverImage})`}
+          role="img"
+          aria-label={title}
+        />
+      )
+    }
+
+    <div class="prose">
+      <Content />
+    </div>
+
+    <div class="post-footer">
+      <a class="back" href="/">← Back to all articles</a>
+    </div>
+  </article>
+</BaseLayout>
+
+<style>
+  .post {
+    max-width: var(--prose-width);
+    padding-block: clamp(2rem, 5vw, 3rem);
+  }
+
+  .back {
+    font-weight: 700;
+    text-decoration: none;
+    font-size: 0.9rem;
+  }
+
+  .back:hover {
+    text-decoration: underline;
+  }
+
+  .post h1 {
+    margin-top: 1.25rem;
+  }
+
+  .byline {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+  }
+
+  .byline img {
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    background: var(--paper-raised);
+    object-fit: cover;
+  }
+
+  .byline .author {
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .byline time {
+    color: var(--ink-soft);
+    font-size: 0.9rem;
+  }
+
+  .cover {
+    aspect-ratio: 16 / 9;
+    margin-top: 1.75rem;
+    border-radius: var(--radius-lg);
+    background-size: cover;
+    background-position: center;
+    background-color: var(--paper-raised);
+  }
+
+  .prose {
+    margin-top: 2rem;
+    line-height: 1.75;
+  }
+
+  .prose :global(h2) {
+    margin-top: 2.5rem;
+  }
+
+  .prose :global(h3) {
+    margin-top: 1.75rem;
+  }
+
+  .prose :global(p) {
+    color: color-mix(in srgb, var(--ink) 88%, transparent);
+  }
+
+  .prose :global(ul),
+  .prose :global(ol) {
+    padding-left: 1.4rem;
+  }
+
+  .prose :global(li) {
+    margin-bottom: 0.5rem;
+  }
+
+  .prose :global(blockquote) {
+    margin: 1.5rem 0;
+    padding-left: 1rem;
+    border-left: 3px solid var(--accent);
+    color: var(--ink-soft);
+    font-style: italic;
+  }
+
+  .prose :global(img) {
+    border-radius: var(--radius-md);
+    margin: 1.5rem 0;
+  }
+
+  .prose :global(pre) {
+    padding: 1rem;
+    border-radius: var(--radius-md);
+    overflow-x: auto;
+    background: #16181d;
+    color: #f7f8fa;
+  }
+
+  .prose :global(code) {
+    font-size: 0.9em;
+  }
+
+  .prose :global(:not(pre) > code) {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 0.1em 0.35em;
+  }
+
+  .post-footer {
+    margin-top: 3rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--line);
+  }
+</style>

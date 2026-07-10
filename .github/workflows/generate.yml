@@ -53,6 +53,8 @@ jobs:
         run: npx tsx src/index.ts --site-dir "${{ github.workspace }}/${{ inputs.site_dir }}"
 
       - name: Create branch, commit and open PR
+        # Skipped when the blog set "enabled": false in seo.config.json.
+        if: steps.generate.outputs.skipped != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SLUG: ${{ steps.generate.outputs.slug }}
