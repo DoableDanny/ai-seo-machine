@@ -33,7 +33,9 @@ Visits appear in GA under Reports → Realtime within a minute or two (visitors 
 
 ## Local development
 
+This blog uses **Yarn** (classic, pinned via `packageManager` in `package.json`).
+
 ```bash
-npm install
-npm run dev
+yarn install
+yarn dev
 ```

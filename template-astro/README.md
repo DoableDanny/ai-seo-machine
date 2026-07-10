@@ -10,9 +10,11 @@ your stack — the engine treats both identically.
 
 ## Quick start
 
+This blog uses **Yarn** (classic, pinned via `packageManager` in `package.json`).
+
 ```bash
-npm install
-npm run dev        # http://localhost:4321
+yarn install
+yarn dev           # http://localhost:4321
 ```
 
 Then:

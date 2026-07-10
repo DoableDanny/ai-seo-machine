@@ -23,10 +23,10 @@ jobs:
       - name: Build Next.js template blog
         working-directory: template
         run: |
-          npm ci
-          npm run build
+          yarn install --frozen-lockfile
+          yarn build
       - name: Build Astro template blog
         working-directory: template-astro
         run: |
-          npm ci
-          npm run build
+          yarn install --frozen-lockfile
+          yarn build
