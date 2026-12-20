@@ -77,6 +77,7 @@ export async function rankKeywords(
   config: SeoConfig,
   candidates: string[],
   existingTitles: string[],
+  usedKeywords: string[],
 ): Promise<Ranking> {
   // Bound the prompt: freshest candidates last in, first considered.
   const shortlist = candidates.slice(-400);
@@ -97,7 +98,12 @@ ${shortlist.map((k) => `- ${k}`).join("\n")}
 Articles already published (do NOT pick a keyword that would duplicate one of these):
 ${existingTitles.length > 0 ? existingTitles.map((t) => `- ${t}`).join("\n") : "(none yet)"}
 
-Pick the primary keyword that best balances: (a) clear search intent we can satisfy with a genuinely helpful article, (b) realistic chance to rank for a small new blog (prefer specific long-tail over broad head terms), and (c) relevance — readers should plausibly benefit from ${config.app.name}. Then pick 2-4 secondary keywords from the list that fit naturally in the same article.`,
+Keywords already used:
+${usedKeywords.length > 0 ? usedKeywords.map((k) => `- ${k}`).join("\n") : "(none yet)"}
+
+A keyword counts as a duplicate if its search intent substantially overlaps an existing article, even when worded differently (e.g. "read script looking at camera" duplicates "how to read a script on camera without it being obvious"). Two articles answering the same question compete with each other in search and look like mass-produced content. Prefer a topic area that is under-represented in the existing articles, so the blog covers the whole range of seed topics over time.
+
+Pick the primary keyword that best balances: (a) clear search intent we can satisfy with a genuinely helpful article, (b) realistic chance to rank for a small new blog (prefer specific long-tail over broad head terms), and (c) relevance — readers should plausibly benefit from ${config.app.name}. Then pick 2-4 secondary keywords from the list that fit naturally in the same article. Avoid reusing the title pattern of recent articles (e.g. if several start with "How to", use a different shape).`,
       },
     ],
   });
@@ -108,10 +114,93 @@ Pick the primary keyword that best balances: (a) clear search intent we can sati
   return parsed;
 }
 
+// Picked in code, not by the model, so consecutive articles really differ in shape.
+const ARTICLE_FORMATS = [
+  "a step-by-step tutorial with numbered steps",
+  "a list of specific, numbered tips, each with a concrete example",
+  "a common-mistakes guide: each mistake, why it happens, and the fix",
+  "a comparison of the main options or approaches, ending with a clear recommendation for who should pick which",
+  "a troubleshooting guide organised as problem → likely cause → fix",
+  "a worked example that follows one realistic scenario from start to finish",
+  "a plain-English beginner's guide that explains the concepts before the how-to",
+  "a checklist or cheat sheet with short explanations under each item",
+];
+
+const LENGTHS = ["900-1300", "1200-1700", "1600-2200"];
+
+// Phrases that make text read as machine-written. Used in the prompt and checked after generation.
+export const AI_TELL_PHRASES = [
+  "delve",
+  "dive in",
+  "dive into",
+  "let's dive",
+  "in today's",
+  "fast-paced",
+  "ever-evolving",
+  "game-changer",
+  "game changer",
+  "unlock",
+  "elevate",
+  "seamless",
+  "seamlessly",
+  "leverage",
+  "robust",
+  "navigate the",
+  "landscape",
+  "realm",
+  "tapestry",
+  "embark",
+  "journey",
+  "harness",
+  "supercharge",
+  "here's the thing",
+  "the truth is",
+  "let's be honest",
+  "it's worth noting",
+  "in conclusion",
+  "at the end of the day",
+  "whether you're a",
+  "look no further",
+  "the secret sauce",
+  "heavy lifting",
+];
+
+function pick<T>(items: readonly T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+/** Returns human-readable warnings about AI-sounding patterns, for the PR reviewer. */
+export function lintArticle(body: string): string[] {
+  const warnings: string[] = [];
+  const lower = body.toLowerCase();
+  for (const phrase of AI_TELL_PHRASES) {
+    const re = new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g");
+    const hits = lower.match(re)?.length ?? 0;
+    if (hits > 0) warnings.push(`"${phrase}" ×${hits}`);
+  }
+  const emDashes = body.match(/—/g)?.length ?? 0;
+  if (emDashes > 2) warnings.push(`${emDashes} em dashes`);
+  const notXButY = body.match(/\bisn't [^.]{1,60}\. It's\b|\bisn't about [^.]{1,60}\. It's about\b/g)?.length ?? 0;
+  if (notXButY > 0) warnings.push(`"isn't X. It's Y" construction ×${notXButY}`);
+  return warnings;
+}
+
+export type ArticleStyle = { format: string; length: string; includeFaq: boolean };
+
+export function pickArticleStyle(): ArticleStyle {
+  return {
+    format: pick(ARTICLE_FORMATS),
+    length: pick(LENGTHS),
+    includeFaq: Math.random() < 0.4,
+  };
+}
+
 export async function writeArticle(
   config: SeoConfig,
   ranking: Ranking,
   existingTitles: string[],
+  recentOpenings: string[],
+  style: ArticleStyle,
 ): Promise<string> {
   const stream = client.messages.stream({
     model: MODEL,
@@ -130,15 +219,26 @@ Secondary keywords to weave in naturally: ${ranking.secondaryKeywords.join(", ")
 
 Tone: ${config.seo.tone}
 
+Format: write this as ${style.format}. Let the format drive the structure; do not fall back to a generic intro → sections → conclusion template.
+
 Requirements:
-- 1200-2000 words of genuinely useful, specific content that fully satisfies the search intent behind the primary keyword. No filler, no fluff paragraphs restating the obvious.
+- ${style.length} words of genuinely useful, specific content that fully satisfies the search intent behind the primary keyword. Stop when the reader has what they need. No filler, no paragraphs restating the obvious, no closing summary that repeats the article.
 - Output ONLY the markdown body: start directly with the opening paragraph. No frontmatter, no top-level "# " heading (the site renders the title separately).
-- Structure with "## " sections (and "### " where helpful). Use lists, examples and concrete numbers where they help.
+- Open by answering the searcher's question directly in the first two or three sentences. No scene-setting hook, no rhetorical question.
+- Structure with "## " sections (and "### " where helpful). Use lists, examples and concrete numbers where they help, but not every section needs a list.
 - Use the primary keyword in the first paragraph and in at least one section heading; use secondary keywords where they fit naturally. Never keyword-stuff.
 - Mention ${config.app.name} (${config.app.url}) where genuinely relevant — at most twice, as a helpful suggestion, not an ad. Link it with markdown.
 - Do not fabricate statistics, studies, or quotes. It's fine to give practical estimates clearly framed as such.
-- Do not duplicate these existing articles: ${existingTitles.join("; ") || "(none)"}
-- End with a short FAQ section ("## FAQ") answering 2-3 related questions people also ask.`,
+- Do not invent personal experience or credentials ("I've recorded hundreds of videos", "I've coached people", "in my years of…"). Write as ${config.app.name} ("we") only about things that are true: that we build these apps. Show expertise through specific, correct detail instead.
+- Include at least one thing a generic article on this topic would not: a specific setting, a number, a worked example, a sample script, or a non-obvious trade-off.
+- Write like a person, not a language model:
+  - Never use these words or phrases: ${AI_TELL_PHRASES.join(", ")}.
+  - At most two em dashes in the whole article. Use commas, full stops or brackets instead.
+  - No "It isn't X. It's Y." / "This isn't about X, it's about Y." reframes.
+  - Don't bold the first words of every bullet. Vary sentence length; some short, some long.
+  - No motivational sign-off.
+- Do not cover the same ground as these existing articles: ${existingTitles.join("; ") || "(none)"}
+${recentOpenings.length > 0 ? `- Recent articles opened like this. Open differently (different first word, different structure):\n${recentOpenings.map((o) => `  - "${o}"`).join("\n")}\n` : ""}- ${style.includeFaq ? 'End with a short FAQ section ("## FAQ") answering 2-3 related questions people also ask. Each question as a "### " heading.' : "Do not add an FAQ section."}`,
       },
     ],
   });
