@@ -4,9 +4,9 @@ import { z } from "zod";
 import type { SeoConfig } from "./config.js";
 
 // Override with SEO_MACHINE_MODEL for cheaper test runs.
-const MODEL = process.env.SEO_MACHINE_MODEL ?? "claude-opus-4-8";
+export const MODEL = process.env.SEO_MACHINE_MODEL ?? "claude-opus-4-8";
 
-const client = new Anthropic();
+export const client = new Anthropic();
 
 const SeedsSchema = z.object({
   seeds: z
@@ -40,7 +40,7 @@ const RankingSchema = z.object({
 
 export type Ranking = z.infer<typeof RankingSchema>;
 
-function appContext(config: SeoConfig): string {
+export function appContext(config: SeoConfig): string {
   return [
     `App being marketed: ${config.app.name} (${config.app.url})`,
     `What it does: ${config.app.description}`,
@@ -78,6 +78,8 @@ export async function rankKeywords(
   candidates: string[],
   existingTitles: string[],
   usedKeywords: string[],
+  learnings = "",
+  priorityQueries: { query: string; reason: string }[] = [],
 ): Promise<Ranking> {
   // Bound the prompt: freshest candidates last in, first considered.
   const shortlist = candidates.slice(-400);
@@ -94,7 +96,14 @@ export async function rankKeywords(
 You are choosing the keyword for today's SEO article on this blog. Candidate keywords harvested from Google autocomplete (i.e. real searches):
 
 ${shortlist.map((k) => `- ${k}`).join("\n")}
-
+${
+  priorityQueries.length > 0
+    ? `
+Priority searches from this site's own Google Search Console data. Google already shows the site for these, so a dedicated article has the best chance of ranking. Strongly prefer one of these (you may pick it even though it is not in the list above) unless it would duplicate an existing article:
+${priorityQueries.map((q) => `- ${q.query} (${q.reason})`).join("\n")}
+`
+    : ""
+}${learnings ? `\nWhat this site has learned from its real Google data (follow it):\n${learnings}\n` : ""}
 Articles already published (do NOT pick a keyword that would duplicate one of these):
 ${existingTitles.length > 0 ? existingTitles.map((t) => `- ${t}`).join("\n") : "(none yet)"}
 
@@ -201,6 +210,7 @@ export async function writeArticle(
   existingTitles: string[],
   recentOpenings: string[],
   style: ArticleStyle,
+  learnings = "",
 ): Promise<string> {
   const stream = client.messages.stream({
     model: MODEL,
@@ -219,7 +229,7 @@ Secondary keywords to weave in naturally: ${ranking.secondaryKeywords.join(", ")
 
 Tone: ${config.seo.tone}
 
-Format: write this as ${style.format}. Let the format drive the structure; do not fall back to a generic intro → sections → conclusion template.
+${learnings ? `What this site has learned from its real Google data. Apply what is relevant to this article:\n${learnings}\n\n` : ""}Format: write this as ${style.format}. Let the format drive the structure; do not fall back to a generic intro → sections → conclusion template.
 
 Requirements:
 - ${style.length} words of genuinely useful, specific content that fully satisfies the search intent behind the primary keyword. Stop when the reader has what they need. No filler, no paragraphs restating the obvious, no closing summary that repeats the article.
