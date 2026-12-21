@@ -13,6 +13,7 @@ import {
 } from "./claude.js";
 import { fetchSuggestions } from "./suggest.js";
 import { addCandidates, loadStore, markUsed, saveStore } from "./store.js";
+import { loadLearnings, loadPriority } from "./learnings.js";
 
 function parseArgs(): { siteDir: string } {
   const args = process.argv.slice(2);
@@ -132,14 +133,19 @@ async function main() {
 
   // 3. Rank and pick today's keyword
   const usedKeywords = store.keywords.filter((k) => k.status === "used").map((k) => k.keyword);
-  const ranking = await rankKeywords(config, candidates, existingTitles, usedKeywords);
+  const usedSet = new Set(usedKeywords.map((k) => k.toLowerCase()));
+  const learnings = loadLearnings(siteDir);
+  const priorityQueries = loadPriority(siteDir).filter((q) => !usedSet.has(q.query.toLowerCase()));
+  if (learnings) console.log("Using learnings from data/seo-learnings.md");
+  if (priorityQueries.length > 0) console.log(`Priority searches: ${priorityQueries.map((q) => q.query).join(", ")}`);
+  const ranking = await rankKeywords(config, candidates, existingTitles, usedKeywords, learnings, priorityQueries);
   console.log(`Primary keyword: ${ranking.primaryKeyword}`);
   console.log(`Title: ${ranking.proposedTitle}`);
 
   // 4. Write the article
   const style = pickArticleStyle();
   console.log(`Style: ${style.format}; ${style.length} words; FAQ: ${style.includeFaq}`);
-  const body = await writeArticle(config, ranking, existingTitles, recentOpenings, style);
+  const body = await writeArticle(config, ranking, existingTitles, recentOpenings, style, learnings);
   const warnings = lintArticle(body);
   if (warnings.length > 0) console.warn(`AI-tell warnings: ${warnings.join(", ")}`);
 
@@ -186,6 +192,9 @@ async function main() {
     title: ranking.proposedTitle,
     primary_keyword: ranking.primaryKeyword,
     pr_body_path: prBodyPath,
+    post_file: path.relative(siteDir, postPath),
+    excerpt: ranking.metaDescription,
+    ai_warnings: warnings.join(", "),
   });
 }
 

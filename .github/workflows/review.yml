@@ -1,0 +1,164 @@
+# Reusable workflow: weekly SEO review for the calling blog repo.
+#
+# Reads Google Search Console and Cloudflare traffic, has Claude judge the week,
+# updates data/seo-learnings.md + data/seo-priority.json (which the article
+# generator follows), optionally rewrites one under-performing article as a PR,
+# and emails an honest summary.
+#
+# Call from a blog repo (weekly schedule):
+#   jobs:
+#     review:
+#       uses: DoableDanny/ai-seo-machine/.github/workflows/review.yml@main
+#       with:
+#         site_dir: marketing
+#         email_to: ${{ vars.SEO_EMAIL_TO }}
+#         email_from: ${{ vars.SEO_EMAIL_FROM }}
+#         cloudflare_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+#         cloudflare_zone_id: ${{ vars.CLOUDFLARE_ZONE_ID }}
+#       secrets:
+#         ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+#         GSC_CLIENT_ID: ${{ secrets.GSC_CLIENT_ID }}
+#         GSC_CLIENT_SECRET: ${{ secrets.GSC_CLIENT_SECRET }}
+#         GSC_REFRESH_TOKEN: ${{ secrets.GSC_REFRESH_TOKEN }}
+#         CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+#
+# The caller must grant: permissions: { contents: write, pull-requests: write }
+# Learnings are committed straight to the default branch; if that push is
+# rejected (branch protection) they are opened as a PR instead.
+
+name: Weekly SEO review
+
+on:
+  workflow_call:
+    inputs:
+      site_dir:
+        description: "Directory of the site within the caller repo (where seo.config.json lives)"
+        required: false
+        type: string
+        default: "."
+      email_to:
+        required: true
+        type: string
+      email_from:
+        required: true
+        type: string
+      cloudflare_account_id:
+        required: true
+        type: string
+      cloudflare_zone_id:
+        description: "Zone for traffic stats; leave empty to skip Cloudflare analytics"
+        required: false
+        type: string
+        default: ""
+      gsc_property:
+        description: "Search Console property; defaults to sc-domain:<site host>"
+        required: false
+        type: string
+        default: ""
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+      GSC_CLIENT_ID:
+        required: false
+      GSC_CLIENT_SECRET:
+        required: false
+      GSC_REFRESH_TOKEN:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        required: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout blog repo
+        uses: actions/checkout@v4
+
+      - name: Checkout AI SEO Machine engine
+        uses: actions/checkout@v4
+        with:
+          repository: DoableDanny/ai-seo-machine
+          path: .machine
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install engine dependencies
+        working-directory: .machine/engine
+        run: npm ci
+
+      - name: Review the week
+        id: review
+        working-directory: .machine/engine
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GSC_CLIENT_ID: ${{ secrets.GSC_CLIENT_ID }}
+          GSC_CLIENT_SECRET: ${{ secrets.GSC_CLIENT_SECRET }}
+          GSC_REFRESH_TOKEN: ${{ secrets.GSC_REFRESH_TOKEN }}
+          GSC_PROPERTY: ${{ inputs.gsc_property }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ inputs.cloudflare_zone_id }}
+        run: npx tsx src/review.ts --site-dir "${{ github.workspace }}/${{ inputs.site_dir }}"
+
+      - name: Save learnings and open the refresh PR
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_DIR: ${{ inputs.site_dir }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REFRESH_FILE: ${{ steps.review.outputs.refresh_file }}
+          REFRESH_TITLE: ${{ steps.review.outputs.refresh_title }}
+          REFRESH_SLUG: ${{ steps.review.outputs.refresh_slug }}
+          REFRESH_REASON: ${{ steps.review.outputs.refresh_reason }}
+        run: |
+          set -euo pipefail
+          echo ".machine/" >> .git/info/exclude
+          git config user.name "ai-seo-machine[bot]"
+          git config user.email "ai-seo-machine@users.noreply.github.com"
+          DATA_DIR="${SITE_DIR%/}/data"
+          DATA_DIR="${DATA_DIR#./}"
+          TODAY=$(date +%F)
+
+          git add "$DATA_DIR"
+          if ! git diff --cached --quiet; then
+            git commit -m "SEO review ${TODAY}: update learnings"
+            if git push origin "HEAD:${DEFAULT_BRANCH}"; then
+              echo "data_url=https://github.com/${GITHUB_REPOSITORY}/blob/${DEFAULT_BRANCH}/${DATA_DIR}/seo-learnings.md" >> "$GITHUB_OUTPUT"
+            else
+              BRANCH="seo-review/${TODAY}"
+              git push origin "HEAD:refs/heads/${BRANCH}"
+              DATA_PR=$(gh pr create --head "$BRANCH" --title "SEO review ${TODAY}: update learnings" \
+                --body "Weekly SEO review data. Merge so the article generator uses it.")
+              echo "data_url=${DATA_PR}" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+          if [ -n "$REFRESH_FILE" ]; then
+            FILE_PATH="${SITE_DIR%/}/${REFRESH_FILE}"
+            FILE_PATH="${FILE_PATH#./}"
+            BRANCH="refresh/${TODAY}-${REFRESH_SLUG}"
+            git checkout -b "$BRANCH"
+            git add "$FILE_PATH"
+            git commit -m "Improve article: ${REFRESH_TITLE}"
+            git push -u origin "$BRANCH"
+            PR_URL=$(gh pr create --head "$BRANCH" \
+              --title "Improve article: ${REFRESH_TITLE}" \
+              --body "Weekly SEO review rewrite. ${REFRESH_REASON}")
+            echo "refresh_pr_url=${PR_URL}" >> "$GITHUB_OUTPUT"
+            echo "refresh_file_url=https://github.com/${GITHUB_REPOSITORY}/blob/${BRANCH}/${FILE_PATH}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Email the review
+        working-directory: .machine/engine
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare_account_id }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EMAIL_TO: ${{ inputs.email_to }}
+          EMAIL_FROM: ${{ inputs.email_from }}
+          REPORT_PATH: ${{ steps.review.outputs.report_path }}
+          DATA_COMMIT_URL: ${{ steps.commit.outputs.data_url }}
+          REFRESH_PR_URL: ${{ steps.commit.outputs.refresh_pr_url }}
+          REFRESH_FILE_URL: ${{ steps.commit.outputs.refresh_file_url }}
+        run: npx tsx src/send-review.ts
