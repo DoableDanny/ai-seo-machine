@@ -25,7 +25,12 @@ export const SeoConfigSchema = z.object({
     tone: z.string(),
     language: z.string().default("en"),
     postsDir: z.string().default("_posts"),
-    defaultCoverImage: z.string().default("/assets/blog/default/cover.jpg"),
+    // null = posts get no cover image (the blog falls back to its own OG image).
+    defaultCoverImage: z.string().nullable().default("/assets/blog/default/cover.jpg"),
+    // Pages on the site (tools, product pages) articles should link to where relevant.
+    internalLinks: z
+      .array(z.object({ url: z.string(), title: z.string(), description: z.string() }))
+      .default([]),
   }),
 });
 

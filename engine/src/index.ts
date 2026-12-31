@@ -59,17 +59,17 @@ function buildFrontmatter(
   config: ReturnType<typeof loadConfig>,
   date: string,
 ): string {
+  const cover = config.seo.defaultCoverImage;
   return [
     "---",
     `title: ${JSON.stringify(ranking.proposedTitle)}`,
     `excerpt: ${JSON.stringify(ranking.metaDescription)}`,
-    `coverImage: ${JSON.stringify(config.seo.defaultCoverImage)}`,
+    ...(cover ? [`coverImage: ${JSON.stringify(cover)}`] : []),
     `date: ${JSON.stringify(date)}`,
     "author:",
     `  name: ${JSON.stringify(config.author.name)}`,
     `  picture: ${JSON.stringify(config.author.picture)}`,
-    "ogImage:",
-    `  url: ${JSON.stringify(config.seo.defaultCoverImage)}`,
+    ...(cover ? ["ogImage:", `  url: ${JSON.stringify(cover)}`] : []),
     "---",
   ].join("\n");
 }
@@ -103,7 +103,14 @@ async function main() {
   const store = loadStore(siteDir);
   const postsDir = path.join(siteDir, config.seo.postsDir);
   const existingPosts = getExistingPosts(postsDir);
-  const existingTitles = existingPosts.map((p) => p.title);
+  // Articles still waiting in open PRs aren't on disk yet, but a second article
+  // on the same topic would still compete with them once both are merged.
+  const pendingTitles = (process.env.PENDING_ARTICLE_TITLES ?? "")
+    .split("\n")
+    .map((t) => t.replace(/^New article:\s*/, "").trim())
+    .filter(Boolean);
+  if (pendingTitles.length > 0) console.log(`Articles in open PRs: ${pendingTitles.join("; ")}`);
+  const existingTitles = [...existingPosts.map((p) => p.title), ...pendingTitles];
   const recentOpenings = existingPosts.slice(0, 8).map((p) => p.opening).filter(Boolean);
 
   // 1. Expand seed topics into autocomplete-friendly queries
@@ -146,7 +153,7 @@ async function main() {
   const style = pickArticleStyle();
   console.log(`Style: ${style.format}; ${style.length} words; FAQ: ${style.includeFaq}`);
   const body = await writeArticle(config, ranking, existingTitles, recentOpenings, style, learnings);
-  const warnings = lintArticle(body);
+  const warnings = lintArticle(body, [ranking.primaryKeyword, ...ranking.secondaryKeywords]);
   if (warnings.length > 0) console.warn(`AI-tell warnings: ${warnings.join(", ")}`);
 
   // 5. Write the post file

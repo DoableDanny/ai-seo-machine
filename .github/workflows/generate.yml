@@ -72,11 +72,25 @@ jobs:
         working-directory: .machine/engine
         run: npm ci
 
+      # Articles waiting for review aren't on the default branch yet; pass their
+      # titles so the engine doesn't write a second article on the same topic.
+      - name: List articles in open PRs
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "titles<<PENDING_EOF"
+            gh pr list --state open --search "New article: in:title" --json title -q '.[].title' || true
+            echo "PENDING_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Generate article
         id: generate
         working-directory: .machine/engine
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PENDING_ARTICLE_TITLES: ${{ steps.pending.outputs.titles }}
         run: npx tsx src/index.ts --site-dir "${{ github.workspace }}/${{ inputs.site_dir }}"
 
       - name: Create branch, commit and open PR
