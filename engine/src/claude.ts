@@ -46,6 +46,12 @@ export function appContext(config: SeoConfig): string {
     `What it does: ${config.app.description}`,
     `Blog: ${config.site.title} — ${config.site.tagline}`,
     `Content language: ${config.seo.language}`,
+    ...(config.seo.internalLinks.length > 0
+      ? [
+          "Other pages on this site:",
+          ...config.seo.internalLinks.map((l) => `- ${l.title} (${l.url}): ${l.description}`),
+        ]
+      : []),
   ].join("\n");
 }
 
@@ -104,15 +110,15 @@ ${priorityQueries.map((q) => `- ${q.query} (${q.reason})`).join("\n")}
 `
     : ""
 }${learnings ? `\nWhat this site has learned from its real Google data (follow it):\n${learnings}\n` : ""}
-Articles already published (do NOT pick a keyword that would duplicate one of these):
+Articles already published or waiting for review (do NOT pick a keyword that would duplicate one of these):
 ${existingTitles.length > 0 ? existingTitles.map((t) => `- ${t}`).join("\n") : "(none yet)"}
 
 Keywords already used:
 ${usedKeywords.length > 0 ? usedKeywords.map((k) => `- ${k}`).join("\n") : "(none yet)"}
 
-A keyword counts as a duplicate if its search intent substantially overlaps an existing article, even when worded differently (e.g. "read script looking at camera" duplicates "how to read a script on camera without it being obvious"). Two articles answering the same question compete with each other in search and look like mass-produced content. Prefer a topic area that is under-represented in the existing articles, so the blog covers the whole range of seed topics over time.
+A keyword counts as a duplicate if its search intent substantially overlaps an existing article, even when worded differently (e.g. "read script looking at camera" duplicates "how to read a script on camera without it being obvious"). Two articles answering the same question compete with each other in search and look like mass-produced content. Prefer a topic area that is under-represented in the existing articles, so the blog covers the whole range of seed topics over time. Also skip keywords that one of the site's other pages (listed above) already answers, e.g. a keyword for a free tool the site already has; an article would compete with that page.
 
-Pick the primary keyword that best balances: (a) clear search intent we can satisfy with a genuinely helpful article, (b) realistic chance to rank for a small new blog (prefer specific long-tail over broad head terms), and (c) relevance — readers should plausibly benefit from ${config.app.name}. Then pick 2-4 secondary keywords from the list that fit naturally in the same article. Avoid reusing the title pattern of recent articles (e.g. if several start with "How to", use a different shape).`,
+Pick the primary keyword that best balances: (a) clear search intent we can satisfy with a genuinely helpful article, (b) realistic chance to rank for a small new blog (prefer specific long-tail over broad head terms), and (c) relevance — readers should plausibly benefit from ${config.app.name}. Then pick 2-4 secondary keywords from the list that fit naturally in the same article: closely related questions the article will answer anyway, not near-duplicates of the primary keyword with one word swapped. Avoid reusing the title pattern of recent articles (e.g. if several start with "How to", use a different shape).`,
       },
     ],
   });
@@ -179,7 +185,7 @@ function pick<T>(items: readonly T[]): T {
 }
 
 /** Returns human-readable warnings about AI-sounding patterns, for the PR reviewer. */
-export function lintArticle(body: string): string[] {
+export function lintArticle(body: string, keywords: string[] = []): string[] {
   const warnings: string[] = [];
   const lower = body.toLowerCase();
   for (const phrase of AI_TELL_PHRASES) {
@@ -191,6 +197,15 @@ export function lintArticle(body: string): string[] {
   if (emDashes > 2) warnings.push(`${emDashes} em dashes`);
   const notXButY = body.match(/\bisn't [^.]{1,60}\. It's\b|\bisn't about [^.]{1,60}\. It's about\b/g)?.length ?? 0;
   if (notXButY > 0) warnings.push(`"isn't X. It's Y" construction ×${notXButY}`);
+  // Exact-match keyword repeats are what make an article read as stuffed.
+  keywords.forEach((keyword, i) => {
+    const re = new RegExp(`\\b${keyword.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "g");
+    const hits = lower.match(re)?.length ?? 0;
+    const limit = i === 0 ? 2 : 1;
+    if (hits > limit) warnings.push(`keyword "${keyword}" ×${hits} (aim for ≤${limit})`);
+  });
+  const searchFor = lower.match(/\b(?:people|you|they) (?:search|google|look up)(?:es|ed|ing)? for\b/g)?.length ?? 0;
+  if (searchFor > 0) warnings.push(`"people search for…" ×${searchFor}`);
   return warnings;
 }
 
@@ -236,8 +251,18 @@ Requirements:
 - Output ONLY the markdown body: start directly with the opening paragraph. No frontmatter, no top-level "# " heading (the site renders the title separately).
 - Open by answering the searcher's question directly in the first two or three sentences. No scene-setting hook, no rhetorical question.
 - Structure with "## " sections (and "### " where helpful). Use lists, examples and concrete numbers where they help, but not every section needs a list.
-- Use the primary keyword in the first paragraph and in at least one section heading; use secondary keywords where they fit naturally. Never keyword-stuff.
+- Keywords: treat them as the questions the reader typed, not phrases to repeat. The title and meta description already carry the primary keyword, and Google understands synonyms and related wording.
+  - Use the exact primary keyword once in the opening paragraph, phrased the way a person would say it, and at most once more in the body. Otherwise refer to the topic naturally ("it", "the app", "a prompter", "your script").
+  - A heading only contains a keyword if it is the heading you would write anyway. Never bolt a keyword onto a heading.
+  - Secondary keywords: answer the question each one represents. Use the exact wording at most once, and only where it reads naturally; skip it if it doesn't fit.
+  - Never write a sentence whose job is to hold a keyword: no "people searching for X", "this is the best X for Y" tacked onto a point about something else, no keyword strings a speaker wouldn't say ("a teleprompter for recording YouTube videos"), no keyword-shaped noun phrases used as if they were a product category.
+  - Test: read each sentence that contains a keyword aloud. If a creator wouldn't say it that way to a friend, rewrite it.
 - Mention ${config.app.name} (${config.app.url}) where genuinely relevant — at most twice, as a helpful suggestion, not an ad. Link it with markdown.
+${
+  config.seo.internalLinks.length > 0
+    ? `- Link to 1-3 of these pages on this site where they genuinely help the reader at that point (relative URL, each page at most once, anchor text that is a natural part of the sentence, never "click here"):\n${config.seo.internalLinks.map((l) => `  - [${l.title}](${l.url}): ${l.description}`).join("\n")}\n`
+    : ""
+}
 - Do not fabricate statistics, studies, or quotes. It's fine to give practical estimates clearly framed as such.
 - Do not invent personal experience or credentials ("I've recorded hundreds of videos", "I've coached people", "in my years of…"). Write as ${config.app.name} ("we") only about things that are true: that we build these apps. Show expertise through specific, correct detail instead.
 - Include at least one thing a generic article on this topic would not: a specific setting, a number, a worked example, a sample script, or a non-obvious trade-off.

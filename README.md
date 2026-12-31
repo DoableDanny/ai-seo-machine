@@ -45,7 +45,7 @@ Articles arrive daily at 06:00 UTC as PRs. Weekly routine: skim the previews, me
 Works with any site that can render markdown from a folder — Next.js, Astro, or otherwise.
 
 1. Copy from the matching template (`template/` for Next.js, `template-astro/` for Astro): `seo.config.json` (edit it), `data/keywords.json`, `.github/workflows/daily-article.yml`.
-2. Make sure the site renders markdown posts from `_posts/` with this frontmatter: `title`, `excerpt`, `coverImage`, `date`, `author {name, picture}`, `ogImage {url}`. If you don't have a blog yet, steal the rendering bits from a template — Next.js: `src/app/posts/` + `src/lib/api.ts`; Astro: `src/content.config.ts` + `src/pages/posts/[slug].astro`.
+2. Make sure the site renders markdown posts from `_posts/` with this frontmatter: `title`, `excerpt`, `coverImage`, `date`, `author {name, picture}`, `ogImage {url}`. Set `seo.defaultCoverImage` to `null` to leave out `coverImage`/`ogImage`. List tool or product pages under `seo.internalLinks` (`url`, `title`, `description`) and articles will link to them where relevant. If you don't have a blog yet, steal the rendering bits from a template — Next.js: `src/app/posts/` + `src/lib/api.ts`; Astro: `src/content.config.ts` + `src/pages/posts/[slug].astro`.
 3. If the site lives in a subfolder of the repo, set the workflow input: `with: { site_dir: path/to/site }` and move `seo.config.json`/`data/` into that folder.
 4. Add the `ANTHROPIC_API_KEY` repo secret.
 
